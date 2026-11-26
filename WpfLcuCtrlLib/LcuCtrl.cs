@@ -347,8 +347,13 @@ namespace WpfLcuCtrlLib
 				return false;
 			}
 
-			//コマンドのUUIDを取得する
-			string LcuUUID_Path = retMsg.ftp.data[0].lcuPath.Split('/')[0];
+			// Only a command-specific staging directory may be deleted.
+			string? firstPath = retMsg.ftp?.data?.FirstOrDefault()?.lcuPath;
+			string? LcuUUID_Path = firstPath?.Split('/')[0];
+			if (!Guid.TryParseExact(LcuUUID_Path, "D", out _))
+			{
+				return false;
+			}
 
 			// LCUからファイルを取得する(FTP, SFTP)
 			List<(string?, string?)> ftpData = retMsg.ftp.data
