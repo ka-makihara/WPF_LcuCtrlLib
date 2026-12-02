@@ -379,7 +379,7 @@ namespace WpfLcuCtrlLib
 			var downloads = files
 				.Where(file => file.Item1 != null && file.Item2 != null)
 				.Select(file => new FileTransferRequest(
-					Path.Combine(localPath, file.Item1!).Replace("/", "\\"),
+					GetDownloadPath(localPath, file.Item1!),
 					"/MCFiles/" + file.Item2!.Replace("\\", "/")))
 				.ToArray();
 
@@ -397,6 +397,20 @@ namespace WpfLcuCtrlLib
 			{
 				await session.DisconnectAsync(token);
 			}
+		}
+
+		private static string GetDownloadPath(string localPath, string machinePath)
+		{
+			string root = Path.GetFullPath(localPath);
+			string relative = machinePath.Replace('/', '\\').TrimStart('\\');
+			if (Path.IsPathRooted(relative))
+				throw new InvalidDataException($"Invalid machine download path: {machinePath}");
+			string destination = Path.GetFullPath(Path.Combine(root, relative));
+			string result = Path.GetRelativePath(root, destination);
+			if (result == ".." || result.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+				|| Path.IsPathRooted(result))
+				throw new InvalidDataException($"Machine download path escapes its destination: {machinePath}");
+			return destination;
 		}
 
 		public async Task<bool> GetMachineFile(string machineName, string IpAddress, int pos, string mcFile, string lcuFile, string localPath, CancellationToken token)
