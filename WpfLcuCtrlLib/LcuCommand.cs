@@ -138,17 +138,17 @@ namespace WpfLcuCtrlLib
 		public string? username { get; set; }
 		public string? key { get; set; }
 
-		internal static string Command()
+		public static string Command()
 		{
 			return "{\"cmd\":\"GetSFTPAccount\",\"properties\":{\"accountType\":0}}";
 		}
-		internal static SFtpData? FromJson(string str)
+		public static SFtpData? FromJson(string str)
 		{
 			SFtpData? data = JsonSerializer.Deserialize<SFtpData>(str);
 
 			return data;
 		}
-		internal static string GetPasswd(string user, string keyCode)
+		public static string GetPasswd(string user, string keyCode)
 		{
 			string pass = "";
 			SymmetricCryptography.Cryptography.DecryptUserPassword(user, keyCode, ref pass);
