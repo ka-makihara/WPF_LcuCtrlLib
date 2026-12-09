@@ -326,8 +326,8 @@ namespace WpfLcuCtrlLib
 			// 装置(machine)からファイル(path)を取得する(結果、LCU の <FtpRoot>/MCFiles/(UUID)/{name} に保存されている)
 			List<string> files = mcFile;
 			List<string> lcuFiles = lcuFile;
-			//string ret =await LCU_Command(GetMcFiles.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
-			string ret =await LCU_Command(GetMcFiles.Command(ipAddress, pos, McUser,mcPass, files, lcuFiles),token);
+			string ret =await LCU_Command(GetMcFiles.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
+			//string ret =await LCU_Command(GetMcFiles.Command(ipAddress, pos, McUser,mcPass, files, lcuFiles),token);
 
 			if( ret == "Internal Server Error")
 			{
@@ -463,8 +463,8 @@ namespace WpfLcuCtrlLib
 
 			List<string> files = [ mcFile ];
 			List<string> lcuFiles = [lcuFile];
-			//string cmdRet = await LCU_Command(PostMcFile.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
-			string cmdRet = await LCU_Command(PostMcFile.Command(IpAddress, pos, McUser,mcPass, files, lcuFiles),token);
+			string cmdRet = await LCU_Command(PostMcFile.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
+			//string cmdRet = await LCU_Command(PostMcFile.Command(IpAddress, pos, McUser,mcPass, files, lcuFiles),token);
 
 			if( cmdRet == "Internal Server Error")
 			{

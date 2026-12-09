@@ -227,11 +227,13 @@ namespace WpfLcuCtrlLib
 						$"\"properties\":{{" +
 							$"\"machineName\":\"{mcName}\"," +
 							$"\"moduleNo\":{moduleNo}," +
+							/*
 							$"\"gantry\":2," +
 							$"\"mcLockUnlock\":{{" +
 								$"\"lock\":{{\"cmdNo\":\"0x01000071\"}}," +
 								$"\"unlock\":{{\"cmdNo\":\"0x01000072\"}}," +
 								$"\"gantry\":1}}," +
+							*/
 							$"\"ftp\":{{" +
 								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
 								$"\"data\":[" + CreateFileList(mcFiles, lcuFiles) + $"]" +
@@ -274,11 +276,13 @@ namespace WpfLcuCtrlLib
 						$"\"properties\":{{" +
 							$"\"machineName\":\"{mcName}\"," +
 							$"\"moduleNo\":{moduleNo}," +
+							/*
 							$"\"gantry\":2," +
 							$"\"mcLockUnlock\":{{" +
 								$"\"lock\":{{\"cmdNo\":\"0x01000071\"}}," +
 								$"\"unlock\":{{\"cmdNo\":\"0x01000072\"}}," +
 								$"\"gantry\":1}}," +
+							*/
 							$"\"ftp\":{{" +
 								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
 								$"\"data\":[" + CreateFileList(file, lcuPath) + $"]" +
@@ -330,11 +334,13 @@ namespace WpfLcuCtrlLib
 						$"\"properties\":{{" +
 							$"\"machineName\":\"{mcName}\"," +
 							$"\"moduleNo\":{moduleNo}," +
+							/*
 							$"\"gantry\":2," +
 							$"\"mcLockUnlock\":{{" +
 								$"\"lock\":{{\"cmdNo\":\"0x01000071\"}}," +
 								$"\"unlock\":{{\"cmdNo\":\"0x01000072\"}}," +
 								$"\"gantry\":1}}," +
+							*/
 							$"\"ftp\":{{" +
 								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
 								$"\"data\":[{{" +
@@ -415,11 +421,13 @@ namespace WpfLcuCtrlLib
 						$"\"properties\":{{" +
 							$"\"machineName\":\"{mcName}\"," +
 							$"\"moduleNo\":{moduleNo}," +
+							/*
 							$"\"gantry\":2," +
 							$"\"mcLockUnlock\":{{" +
 								$"\"lock\":{{\"cmdNo\":\"0x01000071\"}}," +
 								$"\"unlock\":{{\"cmdNo\":\"0x01000072\"}}," +
 								$"\"gantry\":1}}," +
+							*/
 							$"\"ftp\":{{" +
 								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
 								$"\"data\":[" + CreateFileList(mcFiles, lcuFiles) + $"]" +
@@ -429,7 +437,6 @@ namespace WpfLcuCtrlLib
 		}
 		public static PostMcFile? FromJson(string str)
 		{
-			//GetMcFileList? list = JsonSerializer.Deserialize<GetMcFileList>(str);
 			PostMcFile? list = JsonSerializer.Deserialize<PostMcFile>(str);
 
 			return list;
