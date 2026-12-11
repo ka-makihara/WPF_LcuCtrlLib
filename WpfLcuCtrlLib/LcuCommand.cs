@@ -251,8 +251,8 @@ namespace WpfLcuCtrlLib
 
 			foreach (string file in mcFiles)
 			{
-				string mcPath = file.Trim('/');
-				string lcuPath = lcuFiles[ mcFiles.IndexOf(file) ].Trim('/');
+				string mcPath = file.Replace("\\","/").Trim('/');
+				string lcuPath = lcuFiles[ mcFiles.IndexOf(file) ].Replace("\\","/").Trim('/');
 				if (fileList != "")
 				{
 					fileList += ",";
@@ -298,8 +298,8 @@ namespace WpfLcuCtrlLib
 		{
 			string fileList = "";
 
-			string mcPath = file.Trim('/');
-			string lcuPath = path + Path.GetFileName(file.Trim('/'));
+			string mcPath = file.Replace("\\","/").Trim('/');
+			string lcuPath = path + Path.GetFileName(file.Replace("\\","/").Trim('/'));
 			fileList = $"{{\"mcPath\":\"{mcPath}\",\"lcuPath\":\"{lcuPath}\"}}";
 
 			return fileList;
@@ -449,8 +449,8 @@ namespace WpfLcuCtrlLib
 			{
 				if (file != "")
 				{
-					string mcPath = file.Trim('/');
-					string lcuPath = lcuFiles[mcFiles.IndexOf(file)].Trim('/');
+					string mcPath = file.Replace("\\","/").Trim('/');
+					string lcuPath = lcuFiles[mcFiles.IndexOf(file)].Replace("\\","/").Trim('/');
 					if (fileList != "")
 					{
 						fileList += ",";

@@ -31,6 +31,8 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 		{
 			client.Dispose();
 			_log?.Invoke($"FTP connection to {host} failed: {exception.Message}");
+			if (exception is not OperationCanceledException)
+				CommunicationLog.Error(_log, $"[ERROR] FTP Host -> LCU({host}): connection failed ({exception.Message})");
 			throw;
 		}
 	}
@@ -110,6 +112,8 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 			catch (Exception exception)
 			{
 				log?.Invoke($"FTP upload {localFile} -> {remoteFile} failed: {exception.Message}");
+				if (exception is not OperationCanceledException)
+					FileTransferLog.Failure(log, "FTP", client.Host, "upload", localFile, remoteFile, exception.Message);
 				throw;
 			}
 		}
@@ -148,6 +152,8 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 			catch (Exception exception)
 			{
 				log?.Invoke($"FTP upload directory {localDirectory} -> {remoteDirectory} failed: {exception.Message}");
+				if (exception is not OperationCanceledException)
+					FileTransferLog.Failure(log, "FTP", client.Host, "upload", localDirectory, remoteDirectory, exception.Message);
 				throw;
 			}
 		}
@@ -191,6 +197,7 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 				{
 					Debug.WriteLine($"FTP download failed: {file.RemotePath}: {exception.Message}");
 					log?.Invoke($"FTP download {file.RemotePath} failed: {exception.Message}");
+					FileTransferLog.Failure(log, "FTP", client.Host, "download", file.LocalPath, file.RemotePath, exception.Message);
 					results.Add(new FileTransferResult(
 						file.LocalPath,
 						file.RemotePath,
@@ -238,10 +245,14 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 			}
 		}
 
-		private void LogResult(string operation, FileTransferResult result)
+		private void LogResult(string operation, FileTransferResult result,
+			[System.Runtime.CompilerServices.CallerMemberName] string member = "",
+			[System.Runtime.CompilerServices.CallerFilePath] string file = "",
+			[System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
 		{
 			string outcome = result.IsSuccess ? "succeeded" : result.IsSkipped ? "skipped" : "failed";
 			log?.Invoke($"FTP {operation} {result.LocalPath} -> {result.RemotePath}: {outcome}");
+			FileTransferLog.Result(log, "FTP", client.Host, operation, result, member, file, line);
 		}
 	}
 }

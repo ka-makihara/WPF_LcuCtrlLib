@@ -45,6 +45,8 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 			client?.Dispose();
 			keyStream.Dispose();
 			_log?.Invoke($"SFTP connection to {host} failed: {exception.Message}");
+			if (exception is not OperationCanceledException)
+				CommunicationLog.Error(_log, $"[ERROR] SFTP Host -> LCU({host}): connection failed ({exception.Message})");
 			throw;
 		}
 	}
@@ -95,6 +97,8 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 			catch (Exception exception)
 			{
 				log?.Invoke($"SFTP upload {localFile} -> {remotePath} failed: {exception.Message}");
+				if (exception is not OperationCanceledException)
+					FileTransferLog.Failure(log, "SFTP", client.ConnectionInfo.Host, "upload", localFile, remotePath, exception.Message);
 				throw;
 			}
 		}
@@ -116,6 +120,8 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 			catch (Exception exception)
 			{
 				log?.Invoke($"SFTP upload directory {localDirectory} -> {remoteDirectory} failed: {exception.Message}");
+				if (exception is not OperationCanceledException)
+					FileTransferLog.Failure(log, "SFTP", client.ConnectionInfo.Host, "upload", localDirectory, remoteDirectory, exception.Message);
 				throw;
 			}
 		}
@@ -150,6 +156,7 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 				catch (Exception exception)
 				{
 					log?.Invoke($"SFTP download {remotePath} failed: {exception.Message}");
+					FileTransferLog.Failure(log, "SFTP", client.ConnectionInfo.Host, "download", file.LocalPath, remotePath, exception.Message);
 					results.Add(new(file.LocalPath, remotePath, false, false));
 				}
 			}
@@ -282,10 +289,14 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 		private static string CombineRemotePath(string directory, string name) =>
 			directory.TrimEnd('/') + "/" + name;
 
-		private void LogResult(string operation, FileTransferResult result)
+		private void LogResult(string operation, FileTransferResult result,
+			[System.Runtime.CompilerServices.CallerMemberName] string member = "",
+			[System.Runtime.CompilerServices.CallerFilePath] string file = "",
+			[System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
 		{
 			string outcome = result.IsSuccess ? "succeeded" : result.IsSkipped ? "skipped" : "failed";
 			log?.Invoke($"SFTP {operation} {result.LocalPath} -> {result.RemotePath}: {outcome}");
+			FileTransferLog.Result(log, "SFTP", client.ConnectionInfo.Host, operation, result, member, file, line);
 		}
 	}
 }

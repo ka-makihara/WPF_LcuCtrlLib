@@ -26,7 +26,7 @@ namespace WpfLcuCtrlLib
 		Action<string>? log = null):IDisposable
 	{
 		private readonly IFileTransferClient _fileTransferClient =
-			fileTransferClient ?? new FluentFtpFileTransferClient();
+			fileTransferClient ?? new FluentFtpFileTransferClient(log);
 		private readonly ILcuWebApiClient _webApiClient =
 			webApiClient ?? new HttpLcuWebApiClient(lcuName, log: log);
 
@@ -342,6 +342,11 @@ namespace WpfLcuCtrlLib
 			}
 			if( retMsg.HasError(ref errIdx) )
 			{
+				if( retMsg.ftp == null)
+				{
+					Debug.WriteLine("FTP data is null.");
+					return false;
+				}
 				var ec = retMsg.ftp.data[errIdx].errorCode;
 				Debug.WriteLine($"{retMsg.ftp.data[errIdx].mcPath}={retMsg.ftp.data[errIdx].errorMessage} errCode={ec}");
 				return false;
@@ -352,6 +357,7 @@ namespace WpfLcuCtrlLib
 			string? LcuUUID_Path = firstPath?.Split('/')[0];
 			if (!Guid.TryParseExact(LcuUUID_Path, "D", out _))
 			{
+				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile returned an invalid staging path: {firstPath ?? "(missing)"}");
 				return false;
 			}
 
@@ -359,6 +365,8 @@ namespace WpfLcuCtrlLib
 			List<(string?, string?)> ftpData = retMsg.ftp.data
 				.Where(x => x.errorCode == "" && x.errorMessage == "" && x.mcPath != null && x.lcuPath != null)
 				.Select(x => (x.mcPath, x.lcuPath)).ToList();
+			if (ftpData.Count != mcFile.Count)
+				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile returned {ftpData.Count} downloadable files for {mcFile.Count} requests");
 
 			int downloadedCount = 0;
 			if (ftpData.Count != 0)
@@ -428,9 +436,6 @@ namespace WpfLcuCtrlLib
 		/// <param name="localPath">取得したファイルを格納するパス</param>
 		public async Task<bool> PutMachineFile(string machineName, string IpAddress, int pos, string mcFile, string lcuFile, string localPath, CancellationToken? token=null)
 		{
-			string fileName = Path.GetFileName(mcFile);
-			int errIdx = -1; // エラーコードのインデックス
-
 			StringBuilder sb = new StringBuilder(1024);
 			Int32 len = 0;
 			len = getMcUser(sb, sb.Capacity);
@@ -438,8 +443,16 @@ namespace WpfLcuCtrlLib
 			len = getMcPass(sb, sb.Capacity);
 			string mcPass = sb.ToString();
 
+			return await PutMachineFileCore(machineName, pos, mcFile, lcuFile, localPath, McUser, mcPass, token);
+		}
+
+		internal async Task<bool> PutMachineFileCore(string machineName, int pos, string mcFile, string lcuFile,
+			string localPath, string mcUser, string mcPass, CancellationToken? token)
+		{
+			string fileName = Path.GetFileName(mcFile);
+			int errIdx = -1; // エラーコードのインデックス
 			string localFilePath = Path.Combine(localPath, fileName);
-			string remoteFilePath = "/" + lcuFile.TrimStart('/');
+			string remoteFilePath = "/MCFiles/" + lcuFile.TrimStart('/');
 			var transferSession = await _fileTransferClient.ConnectAsync(
 				Name.Split(':')[0],
 				FtpUser,
@@ -463,8 +476,7 @@ namespace WpfLcuCtrlLib
 
 			List<string> files = [ mcFile ];
 			List<string> lcuFiles = [lcuFile];
-			string cmdRet = await LCU_Command(PostMcFile.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
-			//string cmdRet = await LCU_Command(PostMcFile.Command(IpAddress, pos, McUser,mcPass, files, lcuFiles),token);
+			string cmdRet = await LCU_Command(PostMcFile.Command(machineName, pos, mcUser,mcPass, files, lcuFiles),token);
 
 			if( cmdRet == "Internal Server Error")
 			{
@@ -564,12 +576,13 @@ namespace WpfLcuCtrlLib
 			foreach (string file in files)
 			{
 				var fileName = Path.GetFileName(file);
-				var remotePath = ftpRoot + Path.GetDirectoryName(file) + "\\" + fileName;
+				//var remotePath = ftpRoot + Path.GetDirectoryName(file) + "\\" + fileName;
+				var remotePath = ftpRoot + Path.GetDirectoryName(file) + "/" + fileName;
 				var localPath = srcRoot + file;
 
 				try
 				{
-					localPath = localPath.Replace("/", "\\");
+					//localPath = localPath.Replace("/", "\\");
 					remotePath = remotePath.Replace("\\","/");
 					ftpClient.UploadFile(localPath, remotePath);
 
@@ -604,10 +617,11 @@ namespace WpfLcuCtrlLib
 			{
 				try
 				{
-					var remotePath = ftpRoot + file.path + "\\" + file.f1;
+					//var remotePath = ftpRoot + file.path + "\\" + file.f1;
+					var remotePath = ftpRoot + file.path + '/' + file.f1;
 					var localPath = srcRoot + file.path + '/' + file.f1;
 
-					localPath = localPath.Replace("/", "\\");
+					//localPath = localPath.Replace("/", "\\");
 					remotePath = remotePath.Replace("\\","/");
 
 					ftpClient.UploadFile(localPath, remotePath);
@@ -616,10 +630,11 @@ namespace WpfLcuCtrlLib
 
 					if( file.f2 != "" )
 					{
-						remotePath = ftpRoot + file.path + "\\" + file.f2;
+						//remotePath = ftpRoot + file.path + "\\" + file.f2;
+						remotePath = ftpRoot + file.path + '/' + file.f2;
 						localPath = srcRoot + file.path + '/' + file.f2;
 
-						localPath = localPath.Replace("/", "\\");
+						//localPath = localPath.Replace("/", "\\");
 						remotePath = remotePath.Replace("\\","/");
 
 						ftpClient.UploadFile(localPath, remotePath);

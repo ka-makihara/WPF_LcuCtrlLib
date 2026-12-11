@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp1_cmd.Tests" />
     <PackageReference Include="FluentFTP" Version="52.1.0" />
     <PackageReference Include="ReactiveProperty.WPF" Version="9.7.0" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
