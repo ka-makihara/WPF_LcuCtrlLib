@@ -64,14 +64,22 @@ public sealed class SftpFileTransferClient : IFileTransferClient
 			RunLoggedAsync($"delete directory {remoteDirectory}",
 				() => DeleteDirectory(remoteDirectory, cancellationToken), cancellationToken);
 
-		public Task ClearStagingDirectoryAsync(CancellationToken cancellationToken) =>
+		public Task ClearStagingFilesAsync(IReadOnlyList<string> remoteFiles, CancellationToken cancellationToken) =>
 			RunAsync(() =>
 			{
-				const string root = "/MCFiles";
-				EnsureDirectory(root);
-				ClearDirectoryContents(root, cancellationToken);
-				if (client.ListDirectory(root).Any(entry => entry.Name is not "." and not ".."))
-					throw new IOException("SFTP staging cleanup did not empty /MCFiles.");
+				string[] files = StagingPaths.ValidateFiles(remoteFiles);
+				foreach (string path in files)
+				{
+					cancellationToken.ThrowIfCancellationRequested();
+					if (client.Exists(path))
+						client.DeleteFile(path);
+				}
+				foreach (string path in StagingPaths.ParentDirectories(files))
+				{
+					cancellationToken.ThrowIfCancellationRequested();
+					if (client.Exists(path) && !client.ListDirectory(path).Any(entry => entry.Name is not "." and not ".."))
+						client.DeleteDirectory(path);
+				}
 			}, cancellationToken);
 
 		public async Task<FileTransferResult> UploadFileAsync(

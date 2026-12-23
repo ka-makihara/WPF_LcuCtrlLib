@@ -235,7 +235,7 @@ namespace WpfLcuCtrlLib
 								$"\"gantry\":1}}," +
 							*/
 							$"\"ftp\":{{" +
-								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
+								$"\"userName\":{JsonSerializer.Serialize(user)},\"password\":{JsonSerializer.Serialize(password)}," +
 								$"\"data\":[" + CreateFileList(mcFiles, lcuFiles) + $"]" +
 						"}}}";
 		}
@@ -429,7 +429,7 @@ namespace WpfLcuCtrlLib
 								$"\"gantry\":1}}," +
 							*/
 							$"\"ftp\":{{" +
-								$"\"userName\":\"{user}\",\"password\":\"{password}\"," +
+								$"\"userName\":{JsonSerializer.Serialize(user)},\"password\":{JsonSerializer.Serialize(password)}," +
 								$"\"data\":[" + CreateFileList(mcFiles, lcuFiles) + $"]" +
 						"}}}";
 

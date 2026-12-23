@@ -23,7 +23,8 @@ namespace WpfLcuCtrlLib
 		int id,
 		IFileTransferClient? fileTransferClient = null,
 		ILcuWebApiClient? webApiClient = null,
-		Action<string>? log = null):IDisposable
+		Action<string>? log = null,
+		Func<(string User, string Password)>? machineCredentialProvider = null):IDisposable
 	{
 		private readonly IFileTransferClient _fileTransferClient =
 			fileTransferClient ?? new FluentFtpFileTransferClient(log);
@@ -312,21 +313,39 @@ namespace WpfLcuCtrlLib
 		/// <param name="mcFilePath">取得したいファイル名</param>
 		/// <param name="lcuPath">LCU上の保存パス</param>
 		/// <param name="localPath">取得したファイルを格納するパス</param>
-		public async Task<bool> GetMachineFiles(string machineName, string ipAddress,int pos, List<string> mcFile, List<string> lcuFile, string localPath, CancellationToken token)
+		public async Task<bool> GetMachineFiles(string machineName, string ipAddress,int pos, List<string> mcFile, List<string> lcuFile, string localPath, CancellationToken token, bool cleanupDirectFiles = true)
+		{
+			(string user, string password) = GetMachineCredentials();
+			return await GetMachineFilesCore(machineName, pos, mcFile, lcuFile, localPath, user, password, token, cleanupDirectFiles);
+		}
+
+		private (string User, string Password) GetMachineCredentials()
+		{
+			if (machineCredentialProvider != null)
+				return machineCredentialProvider();
+
+			StringBuilder buffer = new(1024);
+			getMcUser(buffer, buffer.Capacity);
+			string user = buffer.ToString();
+			getMcPass(buffer, buffer.Capacity);
+			return (user, buffer.ToString());
+		}
+
+		internal async Task<bool> GetMachineFilesCore(string machineName, int pos, List<string> mcFile,
+			List<string> lcuFile, string localPath, string mcUser, string mcPass, CancellationToken token,
+			bool cleanupDirectFiles = true)
 		{
 			int errIdx = -1; // エラーコードのインデックス
-
-			StringBuilder sb = new StringBuilder(1024);
-			Int32 len = 0;
-			len = getMcUser(sb, sb.Capacity);
-			string McUser = sb.ToString();
-			len = getMcPass(sb, sb.Capacity);
-			string mcPass = sb.ToString();
+			if (mcFile.Count != lcuFile.Count)
+			{
+				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile request path counts do not match");
+				return false;
+			}
 
 			// 装置(machine)からファイル(path)を取得する(結果、LCU の <FtpRoot>/MCFiles/(UUID)/{name} に保存されている)
 			List<string> files = mcFile;
 			List<string> lcuFiles = lcuFile;
-			string ret =await LCU_Command(GetMcFiles.Command(machineName, pos, McUser,mcPass, files, lcuFiles),token);
+			string ret =await LCU_Command(GetMcFiles.Command(machineName, pos, mcUser,mcPass, files, lcuFiles),token);
 			//string ret =await LCU_Command(GetMcFiles.Command(ipAddress, pos, McUser,mcPass, files, lcuFiles),token);
 
 			if( ret == "Internal Server Error")
@@ -352,21 +371,42 @@ namespace WpfLcuCtrlLib
 				return false;
 			}
 
-			// Only a command-specific staging directory may be deleted.
-			string? firstPath = retMsg.ftp?.data?.FirstOrDefault()?.lcuPath;
-			string? LcuUUID_Path = firstPath?.Split('/')[0];
-			if (!Guid.TryParseExact(LcuUUID_Path, "D", out _))
-			{
-				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile returned an invalid staging path: {firstPath ?? "(missing)"}");
-				return false;
-			}
-
 			// LCUからファイルを取得する(FTP, SFTP)
 			List<(string?, string?)> ftpData = retMsg.ftp.data
 				.Where(x => x.errorCode == "" && x.errorMessage == "" && x.mcPath != null && x.lcuPath != null)
 				.Select(x => (x.mcPath, x.lcuPath)).ToList();
 			if (ftpData.Count != mcFile.Count)
+			{
 				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile returned {ftpData.Count} downloadable files for {mcFile.Count} requests");
+				return false;
+			}
+
+			(string? uuidDirectory, string[] cleanupFiles) cleanup;
+			try
+			{
+				cleanup = GetMachineFileCleanupPaths(lcuFile, ftpData.Select(file => file.Item2!).ToArray());
+			}
+			catch (ArgumentException exception)
+			{
+				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: invalid GetMCFile staging paths: {exception.Message}");
+				return false;
+			}
+
+			var requestedFiles = lcuFile
+				.Select((path, index) => (Path: path.Replace('\\', '/').Trim('/'), MachinePath: mcFile[index].Replace('\\', '/').Trim('/')))
+				.ToDictionary(file => file.Path, file => file.MachinePath, StringComparer.Ordinal);
+			string uuidPrefix = cleanup.uuidDirectory == null ? "" : cleanup.uuidDirectory["/MCFiles/".Length..] + "/";
+			if (ftpData.Any(file =>
+			{
+				string stagingPath = file.Item2!.Replace('\\', '/').Trim('/');
+				string requestPath = stagingPath[uuidPrefix.Length..];
+				return !requestedFiles.TryGetValue(requestPath, out string? machinePath) ||
+					!string.Equals(machinePath, file.Item1!.Replace('\\', '/').Trim('/'), StringComparison.Ordinal);
+			}))
+			{
+				CommunicationLog.Error(log, $"[ERROR] LCU({Name}) -> Host: GetMCFile response does not match the requested machine files");
+				return false;
+			}
 
 			int downloadedCount = 0;
 			if (ftpData.Count != 0)
@@ -374,12 +414,44 @@ namespace WpfLcuCtrlLib
 				downloadedCount = await DownLoadFiles(Name, FtpUser, FtpPassword, ftpData, localPath, token);
 			}
 
-			//コマンド毎にUUIDが変わるので、コマンド終了時にフォルダを削除する
-			await ClearFtpFolders("/MCFiles/" + LcuUUID_Path, token);
+			if (cleanup.uuidDirectory != null)
+				await ClearFtpFolders(cleanup.uuidDirectory, token);
+			else if (cleanupDirectFiles)
+			{
+				var session = await ConnectFileTransferAsync(token);
+				try
+				{
+					await session.ClearStagingFilesAsync(cleanup.cleanupFiles, token);
+				}
+				finally
+				{
+					await session.DisconnectAsync(CancellationToken.None);
+				}
+			}
 
 			return errIdx == -1
 				&& ftpData.Count == mcFile.Count
 				&& downloadedCount == ftpData.Count;
+		}
+
+		internal static (string? uuidDirectory, string[] files) GetMachineFileCleanupPaths(
+			IReadOnlyList<string> requestedPaths, IReadOnlyList<string> returnedPaths)
+		{
+			string[] expected = StagingPaths.ValidateFiles(requestedPaths
+				.Select(path => "/MCFiles/" + path.Replace('\\', '/').TrimStart('/')).ToArray());
+			string[] returned = StagingPaths.ValidateFiles(returnedPaths
+				.Select(path => "/MCFiles/" + path.Replace('\\', '/').TrimStart('/')).ToArray());
+			if (expected.Length == 0 || expected.Length != requestedPaths.Count ||
+				returned.Length != returnedPaths.Count || expected.Length != returned.Length)
+				throw new ArgumentException("Missing or duplicate staging paths.");
+			string first = returned[0]["/MCFiles/".Length..].Split('/')[0];
+			string? uuid = Guid.TryParseExact(first, "D", out _) ? first : null;
+			string prefix = uuid == null ? "/MCFiles/" : "/MCFiles/" + uuid + "/";
+			if (returned.Any(path => !path.StartsWith(prefix, StringComparison.Ordinal)) ||
+				!returned.Select(path => "/MCFiles/" + path[prefix.Length..])
+					.ToHashSet(StringComparer.Ordinal).SetEquals(expected))
+				throw new ArgumentException("Returned staging paths do not match the request.");
+			return (uuid == null ? null : "/MCFiles/" + uuid, returned);
 		}
 
 		public async Task<int> DownLoadFiles(string host, string user, string password, List<(string?,string?)> files, string localPath, CancellationToken token)
@@ -436,14 +508,8 @@ namespace WpfLcuCtrlLib
 		/// <param name="localPath">取得したファイルを格納するパス</param>
 		public async Task<bool> PutMachineFile(string machineName, string IpAddress, int pos, string mcFile, string lcuFile, string localPath, CancellationToken? token=null)
 		{
-			StringBuilder sb = new StringBuilder(1024);
-			Int32 len = 0;
-			len = getMcUser(sb, sb.Capacity);
-			string McUser = sb.ToString();
-			len = getMcPass(sb, sb.Capacity);
-			string mcPass = sb.ToString();
-
-			return await PutMachineFileCore(machineName, pos, mcFile, lcuFile, localPath, McUser, mcPass, token);
+			(string user, string password) = GetMachineCredentials();
+			return await PutMachineFileCore(machineName, pos, mcFile, lcuFile, localPath, user, password, token);
 		}
 
 		internal async Task<bool> PutMachineFileCore(string machineName, int pos, string mcFile, string lcuFile,

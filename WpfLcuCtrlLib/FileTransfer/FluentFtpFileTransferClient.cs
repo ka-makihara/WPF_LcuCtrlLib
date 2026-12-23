@@ -53,36 +53,24 @@ public sealed class FluentFtpFileTransferClient : IFileTransferClient
 				client.DeleteDirectory(remoteDirectory, cancellationToken));
 		}
 
-		public async Task ClearStagingDirectoryAsync(CancellationToken cancellationToken)
+		public async Task ClearStagingFilesAsync(IReadOnlyList<string> remoteFiles, CancellationToken cancellationToken)
 		{
-			const string root = "/MCFiles";
-			cancellationToken.ThrowIfCancellationRequested();
-			if (!await client.DirectoryExists(root, cancellationToken))
-			{
-				await CreateDirectoryAsync(root, cancellationToken);
-				return;
-			}
-			var entries = await client.GetListing(root, cancellationToken);
-			foreach (var entry in entries)
+			string[] files = StagingPaths.ValidateFiles(remoteFiles);
+			foreach (string path in files)
 			{
 				cancellationToken.ThrowIfCancellationRequested();
-				if (entry.Name is "." or "..")
-				{
-					continue;
-				}
-				if (string.IsNullOrEmpty(entry.Name) || entry.Name.IndexOfAny(['/', '\\']) >= 0)
-				{
-					throw new IOException($"Invalid FTP staging entry: {entry.Name}");
-				}
-				string path = root + "/" + entry.Name;
-				if (entry.Type == FtpObjectType.Directory)
-					await DeleteDirectoryAsync(path, cancellationToken);
-				else
+				if (await client.FileExists(path, cancellationToken))
 					await RunLoggedAsync($"delete file {path}", () => client.DeleteFile(path, cancellationToken));
 			}
-			if ((await client.GetListing(root, cancellationToken)).Any(entry => entry.Name is not "." and not ".."))
+			foreach (string path in StagingPaths.ParentDirectories(files))
 			{
-				throw new IOException("FTP staging cleanup did not empty /MCFiles.");
+				cancellationToken.ThrowIfCancellationRequested();
+				if (!await client.DirectoryExists(path, cancellationToken) ||
+					(await client.GetListing(path, cancellationToken)).Any(entry => entry.Name is not "." and not ".."))
+					continue;
+				var reply = await client.Execute("RMD " + path, cancellationToken);
+				if (!reply.Success)
+					throw new IOException($"FTP could not remove empty directory {path}: {reply.Message}");
 			}
 		}
 

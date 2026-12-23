@@ -15,7 +15,7 @@ public interface IFileTransferSession
 
 	Task DeleteDirectoryAsync(string remoteDirectory, CancellationToken cancellationToken);
 
-	Task ClearStagingDirectoryAsync(CancellationToken cancellationToken);
+	Task ClearStagingFilesAsync(IReadOnlyList<string> remoteFiles, CancellationToken cancellationToken);
 
 	Task<FileTransferResult> UploadFileAsync(
 		string localFile,
@@ -41,6 +41,36 @@ public sealed record FileTransferResult(
 	string RemotePath,
 	bool IsSuccess,
 	bool IsSkipped);
+
+internal static class StagingPaths
+{
+	public static string[] ValidateFiles(IReadOnlyList<string> paths)
+	{
+		ArgumentNullException.ThrowIfNull(paths);
+		return paths.Select(path =>
+		{
+			string normalized = path.Replace('\\', '/');
+			string[] parts = normalized.Split('/');
+			if (parts.Length < 3 || parts[0] != "" || parts[1] != "MCFiles" ||
+				parts.Skip(2).Any(part => part.Length == 0 || part is "." or ".." || part.Any(char.IsControl)))
+				throw new ArgumentException($"Invalid staging file path: {path}", nameof(paths));
+			return normalized;
+		}).Distinct(StringComparer.Ordinal).ToArray();
+	}
+
+	public static string[] ParentDirectories(IEnumerable<string> paths) =>
+		paths.SelectMany(path =>
+		{
+			List<string> parents = [];
+			int index = path.LastIndexOf('/');
+			while (index > "/MCFiles".Length)
+			{
+				parents.Add(path[..index]);
+				index = path.LastIndexOf('/', index - 1);
+			}
+			return parents;
+		}).Distinct(StringComparer.Ordinal).OrderByDescending(path => path.Count(c => c == '/')).ToArray();
+}
 
 internal static class FileTransferLog
 {
